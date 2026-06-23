@@ -1,55 +1,71 @@
-# Prerequisites
-*.d
+#include <stdio.h>
+#include <sys/types.h>
+#include <unistd.h>
+#include <stdlib.h>
+#include <string.h>
 
-# Object files
-*.o
-*.ko
-*.obj
-*.elf
+#define MSGLEN 64
 
-# Linker output
-*.ilk
-*.map
-*.exp
+int main() {
+    int fd[2];
+    pid_t pid;
+    int result;
 
-# Precompiled Headers
-*.gch
-*.pch
+    // Creating a pipe
+    result = pipe(fd);
+    if (result < 0) {
+        perror("pipe");
+        exit(1);
+    }
 
-# Libraries
-*.lib
-*.a
-*.la
-*.lo
+    // Creating a child process
+    pid = fork();
+    if (pid < 0) {
+        perror("fork");
+        exit(2);
+    }
 
-# Shared objects (inc. Windows DLLs)
-*.dll
-*.so
-*.so.*
-*.dylib
+    if (pid == 0) {
+        // Child process (Writer)
+        close(fd[0]); // Good practice: Close unused read end
+        char message[MSGLEN];
 
-# Executables
-*.exe
-*.out
-*.app
-*.i*86
-*.x86_64
-*.hex
+        while(1) {
+            memset(message, 0, sizeof(message));
+            printf("Enter a message: ");
+            fflush(stdout); // Forces prompt to print immediately
 
-# Debug files
-*.dSYM/
-*.su
-*.idb
-*.pdb
+            // Using fgets to allow spaces. It also captures the '\n' newline.
+            if (fgets(message, sizeof(message), stdin) == NULL) break;
 
-# Kernel Module Compile Results
-*.mod*
-*.cmd
-.tmp_versions/
-modules.order
-Module.symvers
-Mkfile.old
-dkms.conf
+            // Remove the trailing newline character from fgets if you want clean formatting
+            message[strcspn(message, "\n")] = 0;
 
-# debug information files
-*.dwo
+            // FIX: Sending sizeof(message) or strlen(message) + 1 ensures the '\0' is sent
+            write(fd[1], message, strlen(message) + 1);
+
+            // Small sleep just to keep the output loops clean and synced
+            sleep(1);
+        }
+        close(fd[1]);
+        exit(0);
+    }
+    else {
+        // Parent Process (Reader)
+        close(fd[1]); // Good practice: Close unused write end
+        char message[MSGLEN];
+
+        while (1) {
+            memset(message, 0, sizeof(message));
+
+            // Reading message from the pipe
+            // If read returns <= 0, the pipe was closed or broken
+            if (read(fd[0], message, sizeof(message)) <= 0) {
+                break;
+            }
+            printf("Message entered: %s\n", message);
+        }
+        close(fd[0]);
+        exit(0);
+    }
+}
